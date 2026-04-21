@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgroBot — AI Agriculture Assistant</title>
+  <meta name="description"
+    content="AgroBot: AI-powered agriculture chatbot with NLP, Naive Bayes classification and real-time weather API." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #0b0f1a;
+      --surface: #111827;
+      --card: #161d2f;
+      --border: #1e2d4a;
+      --accent: #3b82f6;
+      --accent2: #60a5fa;
+      --weather: #0ea5e9;
+      --weather2: #38bdf8;
+      --user-bg: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      --bot-bg: #1a2236;
+      --text: #e2e8f5;
+      --subtext: #64748b;
+      --green: #4ade80;
+      --yellow: #fbbf24;
+      --gold: #f59e0b;
+      --r: 18px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    /* Ambient blobs */
+    body::before {
+      content: '';
+      position: fixed;
+      width: 600px;
+      height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(59, 130, 246, .08), transparent 70%);
+      top: -200px;
+      left: -200px;
+      z-index: 0;
+      pointer-events: none;
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+
+    body::after {
+      content: '';
+      position: fixed;
+      width: 400px;
+      height: 400px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(14, 165, 233, .07), transparent 70%);
+      bottom: -100px;
+      right: -100px;
+      z-index: 0;
+      pointer-events: none;
+      animation: drift 18s ease-in-out infinite alternate-reverse;
+    }
+
+    @keyframes drift {
+      from {
+        transform: translate(0, 0) scale(1);
+      }
+
+      to {
+        transform: translate(50px, 50px) scale(1.18);
+      }
+    }
+
+    /* ── App shell ── */
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 760px;
+      height: 94vh;
+      max-height: 900px;
+      display: flex;
+      flex-direction: column;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .55), 0 0 0 1px rgba(59, 130, 246, .06);
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 15px 22px;
+      background: linear-gradient(135deg, #111827, #0f1d35);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .logo {
+      width: 50px;
+      height: 50px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      flex-shrink: 0;
+      box-shadow: 0 0 22px rgba(59, 130, 246, .4);
+    }
+
+    .header-text h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .header-text p {
+      font-size: .68rem;
+      color: var(--subtext);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      display: inline-block;
+      animation: blink 2s ease-in-out infinite;
+    }
+
+    @keyframes blink {
+
+      0%,
+      100% {
+        opacity: 1;
+        box-shadow: 0 0 5px var(--green);
+      }
+
+      50% {
+        opacity: .3;
+        box-shadow: none;
+      }
+    }
+
+    .header-pills {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      font-size: .6rem;
+      padding: 3px 9px;
+      border-radius: 20px;
+      border: 1px solid;
+      font-weight: 600;
+    }
+
+    .pill.blue {
+      color: var(--accent2);
+      background: rgba(59, 130, 246, .12);
+      border-color: rgba(59, 130, 246, .3);
+    }
+
+    .pill.sky {
+      color: var(--weather2);
+      background: rgba(14, 165, 233, .1);
+      border-color: rgba(14, 165, 233, .3);
+    }
+
+    .pill.gold {
+      color: var(--gold);
+      background: rgba(245, 158, 11, .1);
+      border-color: rgba(245, 158, 11, .3);
+    }
+
+    /* ── Messages ── */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      scroll-behavior: smooth;
+    }
+
+    .messages::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .messages::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 4px;
+    }
+
+    .msg {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      animation: popIn .3s ease-out;
+    }
+
+    @keyframes popIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px) scale(.97);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .msg.user {
+      flex-direction: row-reverse;
+    }
+
+    .msg-av {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .msg.bot .msg-av {
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+    }
+
+    .msg.user .msg-av {
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    }
+
+    .meta {
+      display: flex;
+      flex-direction: column;
+      max-width: 78%;
+    }
+
+    .msg.user .meta {
+      align-items: flex-end;
+    }
+
+    .bubble {
+      padding: 12px 16px;
+      border-radius: var(--r);
+      font-size: .88rem;
+      line-height: 1.7;
+      word-break: break-word;
+    }
+
+    .msg.user .bubble {
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+      box-shadow: 0 4px 18px rgba(59, 130, 246, .35);
+    }
+
+    .msg.bot .bubble {
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+      color: var(--text);
+    }
+
+    /* ── Weather Card ── */
+    .weather-card {
+      background: linear-gradient(135deg, #071e33, #0c2843);
+      border: 1px solid rgba(14, 165, 233, .35);
+      border-radius: var(--r);
+      border-bottom-left-radius: 4px;
+      padding: 18px 20px;
+      box-shadow: 0 4px 24px rgba(14, 165, 233, .15);
+      min-width: 270px;
+    }
+
+    .wc-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .wc-icon {
+      width: 56px;
+      height: 56px;
+    }
+
+    .wc-city {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--weather2);
+    }
+
+    .wc-country {
+      font-size: .68rem;
+      color: var(--subtext);
+      margin-top: 2px;
+    }
+
+    .wc-temp {
+      font-size: 2.5rem;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1;
+    }
+
+    .wc-temp span {
+      font-size: 1rem;
+      font-weight: 400;
+      color: var(--subtext);
+    }
+
+    .wc-cond {
+      font-size: .82rem;
+      color: var(--weather2);
+      margin: 5px 0 16px;
+    }
+
+    .wc-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .wc-stat {
+      background: rgba(14, 165, 233, .07);
+      border: 1px solid rgba(14, 165, 233, .14);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: .74rem;
+    }
+
+    .wc-stat-label {
+      color: var(--subtext);
+      margin-bottom: 2px;
+    }
+
+    .wc-stat-value {
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .wc-farming-tip {
+      margin-top: 12px;
+      padding: 9px 12px;
+      background: rgba(59, 130, 246, .08);
+      border: 1px solid rgba(59, 130, 246, .2);
+      border-radius: 10px;
+      font-size: .75rem;
+      color: var(--accent2);
+    }
+
+    /* ── Footer & badges ── */
+    .msg-footer {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+    }
+
+    .msg-time {
+      font-size: .6rem;
+      color: var(--subtext);
+    }
+
+    .badge {
+      font-size: .58rem;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+
+    .badge.dataset {
+      background: rgba(59, 130, 246, .18);
+      color: var(--accent2);
+    }
+
+    .badge.weather {
+      background: rgba(14, 165, 233, .15);
+      color: var(--weather2);
+    }
+
+    .badge.fallback {
+      background: rgba(251, 191, 36, .12);
+      color: var(--yellow);
+    }
+
+    /* ── Markdown helpers ── */
+    .bubble strong {
+      font-weight: 700;
+      color: #c4b5fd;
+    }
+
+    .weather-card strong {
+      color: var(--weather2);
+    }
+
+    .bubble em {
+      font-style: italic;
+      opacity: .85;
+    }
+
+    /* ── Typing indicator ── */
+    .typing {
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      border-bottom-left-radius: 4px;
+      padding: 14px 18px;
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .tdot {
+      width: 7px;
+      height: 7px;
+      background: var(--accent2);
+      border-radius: 50%;
+      animation: tdot 1.2s ease-in-out infinite;
+    }
+
+    .tdot:nth-child(2) {
+      animation-delay: .2s;
+    }
+
+    .tdot:nth-child(3) {
+      animation-delay: .4s;
+    }
+
+    @keyframes tdot {
+
+      0%,
+      80%,
+      100% {
+        transform: translateY(0);
+        opacity: .3;
+      }
+
+      40% {
+        transform: translateY(-7px);
+        opacity: 1;
+      }
+    }
+
+    /* ── Chips ── */
+    .chips-wrap {
+      padding: 0 18px 8px;
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .chips-label {
+      font-size: .6rem;
+      color: var(--subtext);
+      letter-spacing: .5px;
+      padding: 8px 0 5px;
+    }
+
+    .chips {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+    }
+
+    .chip {
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: .72rem;
+      cursor: pointer;
+      user-select: none;
+      transition: transform .15s, filter .2s;
+      border: 1px solid;
+    }
+
+    .chip.agro {
+      background: rgba(59, 130, 246, .10);
+      border-color: rgba(59, 130, 246, .3);
+      color: var(--accent2);
+    }
+
+    .chip.weather {
+      background: rgba(14, 165, 233, .08);
+      border-color: rgba(14, 165, 233, .3);
+      color: var(--weather2);
+    }
+
+    .chip.gold {
+      background: rgba(245, 158, 11, .08);
+      border-color: rgba(245, 158, 11, .3);
+      color: var(--gold);
+    }
+
+    .chip:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.25);
+    }
+
+    /* ── Input ── */
+    .input-bar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 14px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    #user-input {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      padding: 12px 20px;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: .875rem;
+      outline: none;
+      transition: border-color .25s, box-shadow .25s;
+    }
+
+    #user-input::placeholder {
+      color: var(--subtext);
+    }
+
+    #user-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, .2);
+    }
+
+    #send-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      color: #fff;
+      font-size: 18px;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(59, 130, 246, .4);
+      transition: transform .2s, box-shadow .2s;
+    }
+
+    #send-btn:hover {
+      transform: scale(1.1);
+      box-shadow: 0 6px 24px rgba(59, 130, 246, .55);
+    }
+
+    #send-btn:active {
+      transform: scale(.95);
+    }
+
+    #send-btn:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+      transform: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+
+    <!-- Header -->
+    <header>
+      <div class="logo">🌾</div>
+      <div class="header-text">
+        <h1>AgroBot — AI Agriculture Assistant</h1>
+        <p><span class="dot-live"></span> Live — NLP + ML + Real-time Weather</p>
+      </div>
+      <div class="header-pills">
+        <span class="pill blue">Naive Bayes</span>
+        <span class="pill gold">🌱 Agriculture</span>
+        <span class="pill sky">⛅ WeatherAPI</span>
+      </div>
+    </header>
+
+    <!-- Messages -->
+    <div class="messages" id="messages">
+      <div class="msg bot">
+        <div class="msg-av">🌾</div>
+        <div class="meta">
+          <div class="bubble">
+            👋 Hello, Farmer! I'm <strong>AgroBot</strong> — your AI-powered Agriculture Assistant!<br><br>
+            🌱 I can help you with:<br>
+            🏕 <em>"best crop for summer"</em><br>
+            🌾 <em>"how to grow wheat"</em><br>
+            🧪 <em>"fertilizer for rice"</em><br>
+            📈 <em>"how to increase crop yield"</em><br>
+            🌤 <em>"weather in Bangalore"</em>
+          </div>
+          <div class="msg-footer">
+            <span class="msg-time" id="init-time"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Chips -->
+    <div class="chips-wrap">
+      <div class="chips-label">QUICK ACTIONS</div>
+      <div class="chips">
+        <span class="chip agro" onclick="chip('Hello!')">👋 Hello</span>
+        <span class="chip agro" onclick="chip('What can you do?')">💡 Help</span>
+        <span class="chip agro" onclick="chip('best crop for summer')">🌞 Summer Crops</span>
+        <span class="chip agro" onclick="chip('best crop for winter')">❄️ Winter Crops</span>
+        <span class="chip agro" onclick="chip('how to grow rice')">🌾 Grow Rice</span>
+        <span class="chip agro" onclick="chip('fertilizer for wheat')">🧪 Fertilizer</span>
+        <span class="chip gold" onclick="chip('how to increase crop yield')">📈 Boost Yield</span>
+        <span class="chip gold" onclick="chip('best soil for crops')">🌍 Soil Info</span>
+        <span class="chip weather" onclick="chip('weather in Bangalore')">🌤 Bangalore</span>
+        <span class="chip weather" onclick="chip('rainfall in Delhi')">🌧 Delhi Rain</span>
+        <span class="chip weather" onclick="chip('weather in Mumbai')">🏙 Mumbai</span>
+        <span class="chip weather" onclick="chip('temperature in Chennai')">🌡 Chennai</span>
+      </div>
+    </div>
+
+    <!-- Input -->
+    <div class="input-bar">
+      <input type="text" id="user-input" autocomplete="off" maxlength="300"
+        placeholder="Ask about crops, soil, fertilizers or weather…" />
+      <button id="send-btn" onclick="send()" title="Send">➤</button>
+    </div>
+  </div>
+
+  <script>
+    const msgsEl = document.getElementById('messages');
+    const inputEl = document.getElementById('user-input');
+    const sendBtn = document.getElementById('send-btn');
+
+    document.getElementById('init-time').textContent = now();
+    inputEl.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+
+    function now() {
+      return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function md(text) {
+      return text
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/\n/g, '<br>');
+    }
+
+    function esc(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function buildWeatherCard(w) {
+      const card = document.createElement('div');
+      card.className = 'weather-card';
+      card.innerHTML = `
+        <div class="wc-header">
+          <img class="wc-icon" src="${w.icon}" alt="${esc(w.condition)}" />
+          <div>
+            <div class="wc-city">📍 ${esc(w.city)}</div>
+            <div class="wc-country">${esc(w.country)}</div>
+          </div>
+        </div>
+        <div class="wc-temp">${w.temp_c}°<span>C</span></div>
+        <div class="wc-cond">${esc(w.condition)}</div>
+        <div class="wc-stats">
+          <div class="wc-stat">
+            <div class="wc-stat-label">🌡 Feels Like</div>
+            <div class="wc-stat-value">${w.feels_c}°C</div>
+          </div>
+          <div class="wc-stat">
+            <div class="wc-stat-label">💧 Humidity</div>
+            <div class="wc-stat-value">${w.humidity}%</div>
+          </div>
+          <div class="wc-stat">
+            <div class="wc-stat-label">💨 Wind</div>
+            <div class="wc-stat-value">${w.wind_kph} km/h</div>
+          </div>
+          <div class="wc-stat">
+            <div class="wc-stat-label">📡 Source</div>
+            <div class="wc-stat-value">WeatherAPI</div>
+          </div>
+        </div>
+        <div class="wc-farming-tip">
+          🌾 <strong>Farming Tip:</strong> Plan your irrigation and crop activities based on today's weather!
+        </div>`;
+      return card;
+    }
+
+    function appendMsg(text, role, source, weatherData) {
+      const isUser = role === 'user';
+      const row = document.createElement('div');
+      row.className = `msg ${role}`;
+
+      const av = document.createElement('div');
+      av.className = 'msg-av';
+      av.textContent = isUser ? '🧑‍🌾' : '🌾';
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+
+      let contentEl;
+      if (!isUser && source === 'weather' && weatherData) {
+        contentEl = buildWeatherCard(weatherData);
+      } else {
+        contentEl = document.createElement('div');
+        contentEl.className = 'bubble';
+        contentEl.innerHTML = isUser ? esc(text) : md(text);
+      }
+      meta.appendChild(contentEl);
+
+      const footer = document.createElement('div');
+      footer.className = 'msg-footer';
+      const t = document.createElement('span');
+      t.className = 'msg-time'; t.textContent = now();
+      footer.appendChild(t);
+
+      if (!isUser && source && source !== 'system') {
+        const b = document.createElement('span');
+        b.className = `badge ${source}`;
+        b.textContent =
+          source === 'weather' ? '⛅ WeatherAPI' :
+            source === 'dataset' ? '🌱 Agriculture ML' :
+              '⚠ Fallback';
+        footer.appendChild(b);
+      }
+      meta.appendChild(footer);
+      row.appendChild(av);
+      row.appendChild(meta);
+      msgsEl.appendChild(row);
+      msgsEl.scrollTop = msgsEl.scrollHeight;
+    }
+
+    function showTyping() {
+      const row = document.createElement('div');
+      row.id = 'typing'; row.className = 'msg bot';
+      const av = document.createElement('div');
+      av.className = 'msg-av'; av.textContent = '🌾';
+      const t = document.createElement('div');
+      t.className = 'typing';
+      t.innerHTML = '<div class="tdot"></div><div class="tdot"></div><div class="tdot"></div>';
+      row.appendChild(av); row.appendChild(t);
+      msgsEl.appendChild(row);
+      msgsEl.scrollTop = msgsEl.scrollHeight;
+    }
+    function hideTyping() { const el = document.getElementById('typing'); if (el) el.remove(); }
+
+    async function send() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      appendMsg(text, 'user');
+      inputEl.value = '';
+      inputEl.disabled = true; sendBtn.disabled = true;
+      showTyping();
+
+      try {
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text }),
+        });
+        const data = await res.json();
+        hideTyping();
+        setTimeout(() => {
+          appendMsg(data.response, 'bot', data.source, data.weather || null);
+        }, 120);
+      } catch (err) {
+        hideTyping();
+        appendMsg('⚠️ Server not reachable. Make sure Flask is running!', 'bot', 'fallback');
+      } finally {
+        inputEl.disabled = false; sendBtn.disabled = false;
+        inputEl.focus();
+      }
+    }
+
+    function chip(text) { inputEl.value = text; send(); }
+  </script>
+</body>
+
+</html>
